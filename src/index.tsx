@@ -252,3 +252,59 @@ export function verifyCertificateChain(
     options
   );
 }
+
+/**
+ * Extracts the first DNS Subject Alternative Name from a DER-encoded certificate.
+ *
+ * @param certBase64 - The X.509 certificate in Base64 (standard, not base64url) format
+ * @returns Promise resolving to the DNS SAN string, or null if not present
+ */
+export function extractSanDns(certBase64: string): Promise<string | null> {
+  return IoReactNativeCrypto.extractSanDns(certBase64);
+}
+
+/**
+ * Computes the SHA-256 thumbprint of a DER-encoded certificate.
+ * The thumbprint is returned as a base64url-encoded string (no padding), per RFC 7517.
+ *
+ * @param certBase64 - The X.509 certificate in Base64 format
+ * @returns Promise resolving to the base64url-encoded SHA-256 thumbprint
+ */
+export function computeCertThumbprint(certBase64: string): Promise<string> {
+  return IoReactNativeCrypto.computeCertThumbprint(certBase64);
+}
+
+/**
+ * Extracts the SubjectPublicKeyInfo (SPKI) from a DER-encoded certificate.
+ * The SPKI is returned as a standard Base64-encoded string (with padding).
+ *
+ * @param certBase64 - The X.509 certificate in Base64 format
+ * @returns Promise resolving to the base64-encoded SPKI DER bytes
+ */
+export function extractPublicKeySpki(certBase64: string): Promise<string> {
+  return IoReactNativeCrypto.extractPublicKeySpki(certBase64);
+}
+
+/**
+ * Extracts the first CRL Distribution Point URL from a DER-encoded certificate.
+ *
+ * @param certBase64 - The X.509 certificate in Base64 format
+ * @returns Promise resolving to the CDP URL string, or null if not present
+ */
+export function extractCdpUrl(certBase64: string): Promise<string | null> {
+  return IoReactNativeCrypto.extractCdpUrl(certBase64);
+}
+
+/**
+ * Checks whether a certificate's serial number appears in a given CRL.
+ * Does NOT verify the CRL signature — the caller is responsible for ensuring
+ * the CRL is trustworthy before calling this function.
+ * Validates the CRL validity period (notBefore/notAfter) before checking.
+ *
+ * @param certBase64 - The X.509 certificate to check, in Base64 format
+ * @param crlBase64 - The DER-encoded CRL to check against, in Base64 format
+ * @returns Promise resolving to true if the certificate is NOT revoked, false if it IS revoked
+ */
+export function checkCrl(certBase64: string, crlBase64: string): Promise<boolean> {
+  return IoReactNativeCrypto.checkCrl(certBase64, crlBase64);
+}

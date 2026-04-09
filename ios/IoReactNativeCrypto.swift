@@ -1,3 +1,5 @@
+import CryptoKit
+
 @objc(IoReactNativeCrypto)
 class IoReactNativeCrypto: NSObject {
   private typealias ME = ModuleException
@@ -42,6 +44,128 @@ class IoReactNativeCrypto: NSObject {
       }
     }
   }
+
+  // MARK: - X.509 Primitive Methods
+
+  @objc(extractSanDns:withResolver:withRejecter:)
+  func extractSanDns(
+    certBase64: String,
+    resolve: RCTPromiseResolveBlock,
+    reject: RCTPromiseRejectBlock
+  ) {
+    guard let certData = Data(base64Encoded: certBase64, options: .ignoreUnknownCharacters) else {
+      reject("E_INVALID_ARGS", "Invalid base64 certificate", nil)
+      return
+    }
+    let cStr: UnsafePointer<CChar>? = certData.withUnsafeBytes { ptr in
+      guard let base = ptr.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
+      return extractSANDnsFromCert(base, Int32(certData.count))
+    }
+    if let cStr = cStr {
+      let result = String(cString: cStr)
+      free(UnsafeMutableRawPointer(mutating: cStr))
+      resolve(result)
+    } else {
+      resolve(NSNull())
+    }
+  }
+
+  @objc(computeCertThumbprint:withResolver:withRejecter:)
+  func computeCertThumbprint(
+    certBase64: String,
+    resolve: RCTPromiseResolveBlock,
+    reject: RCTPromiseRejectBlock
+  ) {
+    guard let certData = Data(base64Encoded: certBase64, options: .ignoreUnknownCharacters) else {
+      reject("E_INVALID_ARGS", "Invalid base64 certificate", nil)
+      return
+    }
+    let digest = SHA256.hash(data: certData)
+    resolve(Data(digest).base64UrlEncodedString())
+  }
+
+  @objc(extractPublicKeySpki:withResolver:withRejecter:)
+  func extractPublicKeySpki(
+    certBase64: String,
+    resolve: RCTPromiseResolveBlock,
+    reject: RCTPromiseRejectBlock
+  ) {
+    guard let certData = Data(base64Encoded: certBase64, options: .ignoreUnknownCharacters) else {
+      reject("E_INVALID_ARGS", "Invalid base64 certificate", nil)
+      return
+    }
+    var outLen: Int32 = 0
+    let spkiPtr: UnsafeMutablePointer<UInt8>? = certData.withUnsafeBytes { ptr in
+      guard let base = ptr.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
+      return extractPublicKeySPKIFromCert(base, Int32(certData.count), &outLen)
+    }
+    guard let spki = spkiPtr, outLen > 0 else {
+      reject("E_CERT_ERROR", "Failed to extract public key SPKI", nil)
+      return
+    }
+    let spkiData = Data(bytes: spki, count: Int(outLen))
+    free(spki)
+    resolve(spkiData.base64EncodedString())
+  }
+
+  @objc(extractCdpUrl:withResolver:withRejecter:)
+  func extractCdpUrl(
+    certBase64: String,
+    resolve: RCTPromiseResolveBlock,
+    reject: RCTPromiseRejectBlock
+  ) {
+    guard let certData = Data(base64Encoded: certBase64, options: .ignoreUnknownCharacters) else {
+      reject("E_INVALID_ARGS", "Invalid base64 certificate", nil)
+      return
+    }
+    let cStr: UnsafePointer<CChar>? = certData.withUnsafeBytes { ptr in
+      guard let base = ptr.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return nil }
+      return extractCRLFromCert(base, Int32(certData.count))
+    }
+    if let cStr = cStr {
+      let result = String(cString: cStr)
+      free(UnsafeMutableRawPointer(mutating: cStr))
+      resolve(result)
+    } else {
+      resolve(NSNull())
+    }
+  }
+
+  @objc(checkCrl:withCrlBase64:withResolver:withRejecter:)
+  func checkCrl(
+    certBase64: String,
+    crlBase64: String,
+    resolve: RCTPromiseResolveBlock,
+    reject: RCTPromiseRejectBlock
+  ) {
+    guard let certData = Data(base64Encoded: certBase64, options: .ignoreUnknownCharacters),
+          let crlData = Data(base64Encoded: crlBase64, options: .ignoreUnknownCharacters) else {
+      reject("E_INVALID_ARGS", "Invalid base64 data", nil)
+      return
+    }
+    let result: Int32 = certData.withUnsafeBytes { certPtr in
+      crlData.withUnsafeBytes { crlPtr in
+        guard let certBase = certPtr.baseAddress?.assumingMemoryBound(to: UInt8.self),
+              let crlBase = crlPtr.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+          return Int32(-1)
+        }
+        return checkCertRevokedInCrl(
+          certBase, Int32(certData.count),
+          crlBase, Int32(crlData.count)
+        )
+      }
+    }
+    switch result {
+    case 1:
+      resolve(false)  // revoked
+    case 0:
+      resolve(true)   // not revoked
+    default:
+      reject("E_CRL_ERROR", "CRL check failed with code \(result)", nil)
+    }
+  }
+
+  // MARK: - Key Management
 
   @objc(generate:withResolver:withRejecter:)
   func generate(

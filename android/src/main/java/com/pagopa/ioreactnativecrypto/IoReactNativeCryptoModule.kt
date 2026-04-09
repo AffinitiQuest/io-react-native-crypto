@@ -608,6 +608,65 @@ class IoReactNativeCryptoModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // X.509 Primitive Methods
+  // ---------------------------------------------------------------------------
+
+  @ReactMethod
+  fun extractSanDns(certBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(X509VerificationUtils.extractSanDns(certBase64))
+      } catch (e: Exception) {
+        promise.reject("E_CERT_ERROR", e.message ?: "extractSanDns failed", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun computeCertThumbprint(certBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(X509VerificationUtils.computeCertThumbprint(certBase64))
+      } catch (e: Exception) {
+        promise.reject("E_CERT_ERROR", e.message ?: "computeCertThumbprint failed", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun extractPublicKeySpki(certBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(X509VerificationUtils.extractPublicKeySpki(certBase64))
+      } catch (e: Exception) {
+        promise.reject("E_CERT_ERROR", e.message ?: "extractPublicKeySpki failed", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun extractCdpUrl(certBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(X509VerificationUtils.extractCdpUrl(certBase64))
+      } catch (e: Exception) {
+        promise.reject("E_CERT_ERROR", e.message ?: "extractCdpUrl failed", e)
+      }
+    }
+  }
+
+  @ReactMethod
+  fun checkCrl(certBase64: String, crlBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(X509VerificationUtils.checkCrl(certBase64, crlBase64))
+      } catch (e: Exception) {
+        promise.reject("E_CRL_ERROR", e.message ?: "checkCrl failed", e)
+      }
+    }
+  }
+
   // Cleaning up the coroutine scope when the module is destroyed
   override fun invalidate() {
     super.invalidate()

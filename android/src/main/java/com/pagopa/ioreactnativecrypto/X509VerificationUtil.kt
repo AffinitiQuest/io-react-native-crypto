@@ -35,6 +35,7 @@ import java.security.cert.TrustAnchor
 import java.security.cert.X509CRL
 import java.security.cert.X509CertSelector
 import java.security.cert.X509Certificate
+import java.security.MessageDigest
 import java.util.Date
 
 /**
@@ -419,6 +420,82 @@ object X509VerificationUtils {
     }
   }
 
+
+  // ---------------------------------------------------------------------------
+  // X.509 Primitive Methods
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Extracts the first DNS Subject Alternative Name from a base64-encoded DER certificate.
+   * Returns the DNS name string, or null if not present.
+   */
+  fun extractSanDns(certBase64: String): String? {
+    val certBytes = Base64.decode(certBase64, Base64.DEFAULT)
+    val cert = CertificateFactory.getInstance(CERT_TYPE)
+      .generateCertificate(ByteArrayInputStream(certBytes)) as X509Certificate
+    val sans = cert.subjectAlternativeNames ?: return null
+    for (san in sans) {
+      if (san[0] == 2) { // type 2 = dNSName
+        return san[1] as? String
+      }
+    }
+    return null
+  }
+
+  /**
+   * Computes the SHA-256 thumbprint of a base64-encoded DER certificate.
+   * Returns the thumbprint as a base64url-encoded string (no padding), per RFC 7517.
+   */
+  fun computeCertThumbprint(certBase64: String): String {
+    val certBytes = Base64.decode(certBase64, Base64.DEFAULT)
+    val digest = MessageDigest.getInstance("SHA-256").digest(certBytes)
+    return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+  }
+
+  /**
+   * Extracts the SubjectPublicKeyInfo (SPKI) DER bytes from a base64-encoded DER certificate.
+   * Returns the SPKI encoded as standard base64 (no URL-safe, with padding).
+   * On the JVM, PublicKey.encoded already returns SPKI DER format.
+   */
+  fun extractPublicKeySpki(certBase64: String): String {
+    val certBytes = Base64.decode(certBase64, Base64.DEFAULT)
+    val cert = CertificateFactory.getInstance(CERT_TYPE)
+      .generateCertificate(ByteArrayInputStream(certBytes)) as X509Certificate
+    val spki = cert.publicKey.encoded
+    return Base64.encodeToString(spki, Base64.NO_WRAP)
+  }
+
+  /**
+   * Extracts the first CRL Distribution Point URL from a base64-encoded DER certificate.
+   * Returns the URL string, or null if no CDP extension is present.
+   */
+  fun extractCdpUrl(certBase64: String): String? {
+    val certBytes = Base64.decode(certBase64, Base64.DEFAULT)
+    val cert = CertificateFactory.getInstance(CERT_TYPE)
+      .generateCertificate(ByteArrayInputStream(certBytes)) as X509Certificate
+    return extractCrlDistributionPoints(cert).firstOrNull()
+  }
+
+  /**
+   * Checks whether a certificate's serial number appears in a given CRL.
+   * Does NOT verify the CRL signature (no issuer cert required).
+   * Validates CRL validity period, then checks the revoked serial number list.
+   *
+   * @return true if the certificate is NOT revoked, false if it IS revoked.
+   * @throws Exception if the CRL is expired or the inputs cannot be parsed.
+   */
+  fun checkCrl(certBase64: String, crlBase64: String): Boolean {
+    val factory = CertificateFactory.getInstance(CERT_TYPE)
+    val certBytes = Base64.decode(certBase64, Base64.DEFAULT)
+    val crlBytes = Base64.decode(crlBase64, Base64.DEFAULT)
+    val cert = factory.generateCertificate(ByteArrayInputStream(certBytes)) as X509Certificate
+    val crl = factory.generateCRL(ByteArrayInputStream(crlBytes)) as X509CRL
+    val now = Date()
+    if (crl.nextUpdate != null && now.after(crl.nextUpdate)) {
+      throw Exception("CRL is expired (nextUpdate: ${crl.nextUpdate})")
+    }
+    return !crl.isRevoked(cert)
+  }
 
   /**
    * Extracts CRL Distribution Point URLs (HTTP/HTTPS only) from the certificate extension.

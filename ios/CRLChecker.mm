@@ -175,3 +175,113 @@ const char *extractCRLFromCert(const unsigned char *cert_der, int cert_len) {
   X509_free(cert);
   return NULL;
 }
+
+/**
+ * Checks whether a certificate's serial number appears in a CRL.
+ * Does NOT verify the CRL signature — no issuer cert required.
+ * Validates CRL validity period (notBefore/notAfter) then checks serial number.
+ */
+int checkCertRevokedInCrl(const unsigned char *cert_der, int cert_len,
+                          const unsigned char *crl_der, int crl_len) {
+  const unsigned char *ptr = cert_der;
+  X509 *cert = d2i_X509(NULL, &ptr, cert_len);
+  if (!cert) return -1;
+
+  ptr = crl_der;
+  X509_CRL *crl = d2i_X509_CRL(NULL, &ptr, crl_len);
+  if (!crl) {
+    X509_free(cert);
+    return -2;
+  }
+
+  // Check CRL validity period
+  const ASN1_TIME *lastUpdate = X509_CRL_get0_lastUpdate(crl);
+  const ASN1_TIME *nextUpdate = X509_CRL_get0_nextUpdate(crl);
+  if (!lastUpdate || !nextUpdate ||
+      X509_cmp_current_time(lastUpdate) > 0 ||
+      X509_cmp_current_time(nextUpdate) < 0) {
+    X509_free(cert);
+    X509_CRL_free(crl);
+    return -4;
+  }
+
+  // Check if serial number is in the revoked list
+  ASN1_INTEGER *serial = X509_get_serialNumber(cert);
+  STACK_OF(X509_REVOKED) *revoked = X509_CRL_get_REVOKED(crl);
+
+  BOOL isRevoked = NO;
+  if (revoked) {
+    for (int i = 0; i < sk_X509_REVOKED_num(revoked); i++) {
+      X509_REVOKED *rev = sk_X509_REVOKED_value(revoked, i);
+      if (ASN1_INTEGER_cmp(serial, X509_REVOKED_get0_serialNumber(rev)) == 0) {
+        isRevoked = YES;
+        break;
+      }
+    }
+  }
+
+  X509_free(cert);
+  X509_CRL_free(crl);
+  return isRevoked ? 1 : 0;
+}
+
+/**
+ * Extracts the first DNS Subject Alternative Name from a DER-encoded certificate.
+ * Returns a malloc'd null-terminated string, or NULL if none found. Caller must free.
+ */
+const char *extractSANDnsFromCert(const unsigned char *cert_der, int cert_len) {
+  const unsigned char *ptr = cert_der;
+  X509 *cert = d2i_X509(NULL, &ptr, cert_len);
+  if (!cert) return NULL;
+
+  GENERAL_NAMES *san = static_cast<GENERAL_NAMES *>(
+      X509_get_ext_d2i(cert, NID_subject_alt_name, NULL, NULL));
+  if (!san) {
+    X509_free(cert);
+    return NULL;
+  }
+
+  char *result = NULL;
+  for (int i = 0; i < sk_GENERAL_NAME_num(san); i++) {
+    GENERAL_NAME *name = sk_GENERAL_NAME_value(san, i);
+    if (name->type == GEN_DNS) {
+      ASN1_IA5STRING *dns = name->d.dNSName;
+      result = (char *)malloc(dns->length + 1);
+      if (result) {
+        memcpy(result, dns->data, dns->length);
+        result[dns->length] = '\0';
+      }
+      break;
+    }
+  }
+
+  GENERAL_NAMES_free(san);
+  X509_free(cert);
+  return result;
+}
+
+/**
+ * Extracts the SubjectPublicKeyInfo (SPKI) as DER-encoded bytes from a certificate.
+ * Stores the output length in *out_len. Returns malloc'd bytes, or NULL on failure. Caller must free.
+ */
+unsigned char *extractPublicKeySPKIFromCert(const unsigned char *cert_der, int cert_len,
+                                            int *out_len) {
+  *out_len = 0;
+  const unsigned char *ptr = cert_der;
+  X509 *cert = d2i_X509(NULL, &ptr, cert_len);
+  if (!cert) return NULL;
+
+  X509_PUBKEY *pubkey = X509_get_X509_PUBKEY(cert);
+  if (!pubkey) {
+    X509_free(cert);
+    return NULL;
+  }
+
+  unsigned char *buf = NULL;
+  int len = i2d_X509_PUBKEY(pubkey, &buf);
+  X509_free(cert);
+
+  if (len <= 0) return NULL;
+  *out_len = len;
+  return buf;
+}
