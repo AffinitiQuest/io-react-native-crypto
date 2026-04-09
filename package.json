@@ -1,5 +1,5 @@
 {
-  "name": "@pagopa/io-react-native-crypto",
+  "name": "@aq/io-react-native-crypto",
   "version": "1.2.4",
   "description": "test",
   "main": "lib/commonjs/index",
@@ -49,7 +49,7 @@
   },
   "homepage": "https://github.com/pagopa/io-react-native-crypto#readme",
   "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
+    "registry": "https://pkgs.dev.azure.com/affinitiquest/AffinitiQuest/_packaging/affinitiquest-dev/npm/registry/"
   },
   "devDependencies": {
     "@commitlint/config-conventional": "^17.0.2",
