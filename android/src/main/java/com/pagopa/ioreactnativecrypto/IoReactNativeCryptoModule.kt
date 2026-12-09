@@ -667,6 +667,65 @@ class IoReactNativeCryptoModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  // ── Holder keys (post-quantum wallet update) — implementation in HolderKeys.kt ──
+
+  @ReactMethod
+  fun getHolderKeyCapabilities(promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(HolderKeys.capabilities(reactApplicationContext))
+      } catch (e: Exception) {
+        HolderKeys.reject(promise, e, "UNKNOWN_EXCEPTION")
+      }
+    }
+  }
+
+  @ReactMethod
+  fun generateHolderKey(keyTag: String, alg: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(HolderKeys.generate(reactApplicationContext, keyTag, HolderKeyAlg.fromJose(alg)))
+      } catch (e: Exception) {
+        HolderKeys.reject(promise, e, "WRONG_KEY_CONFIGURATION")
+      }
+    }
+  }
+
+  @ReactMethod
+  fun getHolderPublicKey(keyTag: String, alg: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(HolderKeys.publicKey(keyTag, HolderKeyAlg.fromJose(alg)))
+      } catch (e: Exception) {
+        HolderKeys.reject(promise, e, "PUBLIC_KEY_NOT_FOUND")
+      }
+    }
+  }
+
+  @ReactMethod
+  fun signWithHolderKey(keyTag: String, alg: String, dataBase64: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        promise.resolve(HolderKeys.sign(keyTag, HolderKeyAlg.fromJose(alg), HolderKeys.decodeBase64(dataBase64)))
+      } catch (e: Exception) {
+        HolderKeys.reject(promise, e, "UNABLE_TO_SIGN")
+      }
+    }
+  }
+
+  @ReactMethod
+  fun deleteHolderKey(keyTag: String, alg: String, promise: Promise) {
+    moduleScope.launch {
+      try {
+        HolderKeyAlg.fromJose(alg) // validates the algorithm name; deletion is by alias for every alg
+        HolderKeys.delete(keyTag)
+        promise.resolve(true)
+      } catch (e: Exception) {
+        HolderKeys.reject(promise, e, "PUBLIC_KEY_DELETION_ERROR")
+      }
+    }
+  }
+
   // Cleaning up the coroutine scope when the module is destroyed
   override fun invalidate() {
     super.invalidate()

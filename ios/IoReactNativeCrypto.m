@@ -53,6 +53,32 @@ RCT_EXTERN_METHOD(checkCrl:(NSString *)certBase64
                   withResolver:(RCTPromiseResolveBlock)resolve
                   withRejecter:(RCTPromiseRejectBlock)reject)
 
+// Holder keys (post-quantum wallet update) — implemented in HolderKeys.swift
+
+RCT_EXTERN_METHOD(getHolderKeyCapabilities:(RCTPromiseResolveBlock)resolve
+                  withRejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(generateHolderKey:(NSString *)keyTag
+                  withAlg:(NSString *)alg
+                  withResolver:(RCTPromiseResolveBlock)resolve
+                  withRejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(getHolderPublicKey:(NSString *)keyTag
+                  withAlg:(NSString *)alg
+                  withResolver:(RCTPromiseResolveBlock)resolve
+                  withRejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(signWithHolderKey:(NSString *)keyTag
+                  withAlg:(NSString *)alg
+                  withDataBase64:(NSString *)dataBase64
+                  withResolver:(RCTPromiseResolveBlock)resolve
+                  withRejecter:(RCTPromiseRejectBlock)reject)
+
+RCT_EXTERN_METHOD(deleteHolderKey:(NSString *)keyTag
+                  withAlg:(NSString *)alg
+                  withResolver:(RCTPromiseResolveBlock)resolve
+                  withRejecter:(RCTPromiseRejectBlock)reject)
+
 + (BOOL)requiresMainQueueSetup
 {
   return NO;

@@ -308,3 +308,106 @@ export function extractCdpUrl(certBase64: string): Promise<string | null> {
 export function checkCrl(certBase64: string, crlBase64: string): Promise<boolean> {
   return IoReactNativeCrypto.checkCrl(certBase64, crlBase64);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Holder keys (post-quantum wallet update — realtime/docs/post-quantum-wallet-update.md)
+//
+// Hardware-bound holder (device) keys for every supported algorithm. Unlike the legacy
+// generate / sign / getPublicKey API above, these methods:
+//   - take the algorithm explicitly (ML-DSA-65, ML-DSA-87, ES512, ES384, ES256)
+//   - never fall back to RSA or to software keys
+//   - sign raw bytes and return raw JOSE/COSE signatures (r||s for ECDSA, not DER)
+//   - return strict JWKs (base64url, fixed-length coordinates)
+// ES256 keys created by the legacy `generate` (same keyTag) work with these methods.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Holder key signature algorithms (JOSE `alg`). Mirrors `HolderKeyAlg` in @aq/oid4vc-types. */
+export type HolderKeyAlg = 'ML-DSA-65' | 'ML-DSA-87' | 'ES512' | 'ES384' | 'ES256';
+
+/** Where a holder key lives: iOS Secure Enclave, Android StrongBox, or Android TEE. */
+export type HolderKeyHardware = 'secure-enclave' | 'strongbox' | 'tee';
+
+/** An algorithm this device can create in hardware, and the hardware it is expected to use. */
+export interface HolderKeyCapability {
+  alg: HolderKeyAlg;
+  hardware: HolderKeyHardware;
+}
+
+/** Public JWK of a holder key: EC (ES256/384/512) or AKP (ML-DSA, draft-ietf-cose-dilithium). */
+export type HolderPublicKey =
+  | { kty: 'EC'; crv: 'P-256' | 'P-384' | 'P-521'; x: string; y: string }
+  | { kty: 'AKP'; alg: 'ML-DSA-65' | 'ML-DSA-87'; pub: string };
+
+export interface GeneratedHolderKey {
+  publicKey: HolderPublicKey;
+  /** Hardware the key was actually created in (verified on Android via KeyInfo). */
+  hardware: HolderKeyHardware;
+}
+
+/**
+ * Error codes specific to the holder-key API, in addition to {@link CryptoErrorCodes}:
+ * - UNSUPPORTED_ALGORITHM — the algorithm is unknown or this device cannot create it in hardware
+ * - INVALID_ARGUMENT — malformed input (e.g. data is not base64)
+ */
+export type HolderKeyErrorCodes = CryptoErrorCodes | 'UNSUPPORTED_ALGORITHM' | 'INVALID_ARGUMENT';
+
+/**
+ * Algorithms this device should be able to create as hardware-bound holder keys.
+ *
+ * - iOS: ES256 (Secure Enclave), plus ML-DSA-65/87 on iOS 26+ with a Secure Enclave.
+ * - Android: ES256, ES384, ES512 (TEE; ES256 also StrongBox when present), plus ML-DSA-65/87
+ *   when the device's KeyMint is v5+ (`android.hardware.hardware_keystore` >= 500).
+ *
+ * This is derived from platform/feature checks without creating keys, so
+ * {@link generateHolderKey} can still fail for a listed algorithm.
+ */
+export function getHolderKeyCapabilities(): Promise<HolderKeyCapability[]> {
+  return IoReactNativeCrypto.getHolderKeyCapabilities();
+}
+
+/**
+ * Generate a hardware-bound holder key with the given algorithm under `keyTag`.
+ * Tries StrongBox before the TEE on Android; software-only keys are refused.
+ * Rejects with KEY_ALREADY_EXISTS if a key exists for `keyTag`, or UNSUPPORTED_ALGORITHM.
+ */
+export function generateHolderKey(keyTag: string, alg: HolderKeyAlg): Promise<GeneratedHolderKey> {
+  return IoReactNativeCrypto.generateHolderKey(keyTag, alg);
+}
+
+/** Return the public JWK of the holder key `keyTag` (created with `alg`). */
+export function getHolderPublicKey(keyTag: string, alg: HolderKeyAlg): Promise<HolderPublicKey> {
+  return IoReactNativeCrypto.getHolderPublicKey(keyTag, alg);
+}
+
+/**
+ * Sign `data` with the holder key `keyTag`.
+ *
+ * `data` is the message itself, not a hash: ECDSA keys hash it with SHA-256 / SHA-384 / SHA-512
+ * (ES256 / ES384 / ES512); ML-DSA keys sign it directly (pure mode, empty context).
+ * Returns the raw signature: r||s for ECDSA (64 / 96 / 132 bytes), the ML-DSA signature as-is.
+ */
+export async function signWithHolderKey(keyTag: string, alg: HolderKeyAlg, data: Uint8Array): Promise<Uint8Array> {
+  const signatureB64url: string = await IoReactNativeCrypto.signWithHolderKey(keyTag, alg, bytesToBase64(data));
+  return base64UrlToBytes(signatureB64url);
+}
+
+/** Delete the holder key `keyTag` (created with `alg`). Resolves if no such key exists. */
+export function deleteHolderKey(keyTag: string, alg: HolderKeyAlg): Promise<void> {
+  return IoReactNativeCrypto.deleteHolderKey(keyTag, alg);
+}
+
+/** Uint8Array → standard base64 (loop-based: no spread, safe for large inputs on Hermes). */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]!);
+  return btoa(binary);
+}
+
+/** base64url (unpadded) → Uint8Array. */
+function base64UrlToBytes(value: string): Uint8Array {
+  const b64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const binary = atob(b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), '='));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
